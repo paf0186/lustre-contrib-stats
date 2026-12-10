@@ -48,7 +48,8 @@
 
   "_people_comment": "Fixed affiliation for a person, by author name (after .mailmap). Use 'always' for someone whose email never shows the employer, or a list of {from, to, org} ranges (ISO dates, either end optional) to correct a period.",
   "people": {
-    "James Simmons": {"always": "ORNL"}
+    "James Simmons": {"always": "ORNL"},
+    "Patrick Farrell": {"ranges": [{"from": "2024-02-27", "to": "2024-12-31", "org": "Oracle"}]}
   },
 
   "_merge_comment": "Author names that are the same person but which .mailmap does not merge.",
