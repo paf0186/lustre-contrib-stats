@@ -159,7 +159,8 @@ def build_people(commits: list[dict], cfg: dict,
                  emails=sorted({c["email"] for c in cs}), aff={})
         for label, t in snapshots:
             p["aff"][label] = affiliation_at(ev, t)
-        p["aff"]["Most recent"] = affiliation_recent(ev)
+        now = cfg.get("people", {}).get(name, {}).get("now")
+        p["aff"]["Most recent"] = now or affiliation_recent(ev)
         people.append(p)
     people.sort(key=lambda p: (-p["patches"], p["name"]))
     return people

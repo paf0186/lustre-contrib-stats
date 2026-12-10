@@ -61,12 +61,16 @@ The summary table is also printed to stdout.
 - Only personal addresses in the window gives "Independent / personal email".
 
 Email is a proxy: it lags a job change while old patches land, and misses
-people who keep one address. Fix those in `affiliations.json` under `people`:
+people who keep one address. Fix those in `affiliations.json` under `people`.
+`always` fixes every date, `ranges` fixes a period, and `now` sets only the
+most recent affiliation, for someone who has moved but has no patches from the
+new employer yet:
 
 ```json
 "people": {
   "James Simmons": {"always": "ORNL"},
-  "Someone Else": {"ranges": [{"from": "2024-01-01", "to": "2024-12-31", "org": "Oracle"}]}
+  "Someone Else": {"ranges": [{"from": "2024-01-01", "to": "2024-12-31", "org": "Oracle"}]},
+  "Recent Mover": {"now": "TLC"}
 }
 ```
 

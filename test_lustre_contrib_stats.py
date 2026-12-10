@@ -39,5 +39,14 @@ class Affiliation(unittest.TestCase):
         self.assertEqual(s.affiliation_recent(ev), "NVIDIA")
 
 
+class NowOverride(unittest.TestCase):
+    def test_now_changes_only_most_recent(self):
+        cfg = dict(CFG, people={"X": {"now": "TLC"}})
+        commits = [dict(name="X", email="x@whamcloud.com", adate="2024-06-01",
+                        loc=0, added=0, deleted=0, loc_raw=0)]
+        p = s.build_people(commits, cfg, [("End of 2024", D("2024-12-31"))])[0]
+        self.assertEqual(p["aff"], {"End of 2024": "DDN", "Most recent": "TLC"})
+
+
 if __name__ == "__main__":
     unittest.main()
