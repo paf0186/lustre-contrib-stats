@@ -7,6 +7,8 @@
     "hpe.com": "HPE",
     "hpe.ccom": "HPE",
     "cray.com": "HPE",
+    "sgi.com": "HPE",
+    "bull.net": "Atos/Eviden",
     "amazon.com": "AWS",
     "thelustrecollective.com": "TLC",
     "nvidia.com": "NVIDIA",
@@ -41,7 +43,7 @@
     "gmail.com", "googlemail.com", "proton.me", "protonmail.com", "163.com", "qq.com",
     "outlook.com", "hotmail.com", "yahoo.com", "icloud.com",
     "infradead.org", "tancheff.com", "dilger.ca", "brown.name", "codewreck.org",
-    "zeniv.linux.org.uk", "kernel.org"
+    "zeniv.linux.org.uk", "kernel.org", "localhost.localdomain"
   ],
 
   "_people_comment": "Fixed affiliation for a person, by author name (after .mailmap). Use 'always' for someone whose email never shows the employer, or a list of {from, to, org} ranges (ISO dates, either end optional) to correct a period.",

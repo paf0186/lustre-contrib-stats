@@ -42,9 +42,15 @@ The summary table is also printed to stdout.
 - A **patch** is a non-merge commit on the ref (default `origin/master`) whose
   commit date, which for Lustre is the landing date, falls in the period. Names
   are merged with the tree's `.mailmap` plus `merge_names` in the config.
-- Each commit is mapped to an organisation from its author email domain
-  (`domains` in `affiliations.json`; Whamcloud counts as DDN, Cray as HPE).
-  Personal domains (gmail, infradead.org, own domains) carry no affiliation.
+- Each commit is mapped to an organisation from the author email *as
+  committed*, not the `.mailmap` address: `.mailmap` rewrites old addresses to a
+  person's current one, which would erase where they worked at the time (for
+  example it maps a gmail address to an Oracle one for every date). Names still
+  come from `.mailmap`. The domain is looked up in `domains`
+  in `affiliations.json` (Whamcloud counts as DDN; Cray and SGI as HPE).
+  Personal domains (gmail, infradead.org, own domains) carry no affiliation,
+  so a commit from one counts for whichever employer the person's other
+  commits around that date show.
 - **At a date**: the most common organisation among the person's commits
   *written* from 180 days before to 90 days after it. Patches often land months
   after they are written, so the window reaches forward. With no commits in the
