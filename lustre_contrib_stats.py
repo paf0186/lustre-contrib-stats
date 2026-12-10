@@ -241,6 +241,14 @@ ul.leg .v{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--text-2)
 .people .card{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:center}
 .people .card svg.pie{margin:0;max-width:260px}
 .people .card ul.leg{min-width:200px}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:16px;align-items:start}
+.who h3{display:flex;align-items:center;gap:8px;margin:0}
+.who .tot{color:var(--text-2);font-size:13px;margin:2px 0 8px}
+.who ol{margin:0;padding:0;list-style:none;font-size:13px}
+.who li{display:flex;gap:8px;padding:2px 0;border-bottom:1px solid var(--rule)}
+.who li .n{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.who li .o{color:var(--text-2)}
+.who details summary{cursor:pointer;color:var(--text-2);font-size:13px;padding:6px 0 2px}
 .tablewrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--rule);white-space:nowrap}
@@ -384,6 +392,34 @@ def render_html(people, labels, snap_dates, cfg, meta, top, intro_html) -> str:
         cells = "".join(f"<td class='n'>{sum(org_shares(people, l).get(o, 0) for o in small):,}</td>" for l in labels)
         parts.append(f"<tr data-tip='{esc(', '.join(sorted(small)))}'><td>{len(small)} organisations with under 10 patches each</td>{cells}</tr>")
     parts.append("</tbody></table></div>")
+
+    # ---- who is in each organisation, most recent
+    rec_label = labels[-1]
+    groups = collections.defaultdict(list)
+    for p in people:
+        groups[chart_group(p["aff"][rec_label], cfg)].append(p)
+    parts.append(f"<h2>Who is in each organisation now</h2><p class='sub'>The people behind the "
+                 f"&ldquo;{esc(rec_label)}&rdquo; chart, with their patches landed from {esc(period)}. "
+                 f"Organisation is the most common one among each person's last {RECENT_N} patches.</p><div class='who'>")
+    SHOW = 12
+    for g in order:
+        ps = groups.get(g)
+        if not ps:
+            continue
+        ps.sort(key=lambda p: -p["patches"])
+        v = sum(p["patches"] for p in ps)
+        def row(p):
+            extra = f" <span class='o'>({esc(p['aff'][rec_label])})</span>" if g == OTHER else ""
+            return f"<li><span>{esc(p['name'])}{extra}</span><span class='n'>{p['patches']}</span></li>"
+        head = "".join(row(p) for p in ps[:SHOW])
+        more = ""
+        if len(ps) > SHOW:
+            more = (f"<details><summary>{len(ps) - SHOW} more</summary><ol>"
+                    + "".join(row(p) for p in ps[SHOW:]) + "</ol></details>")
+        parts.append(f"<div class='card'><h3>{swatch(g, cfg)}{esc(g)}</h3>"
+                     f"<div class='tot'>{len(ps)} {'person' if len(ps) == 1 else 'people'}, "
+                     f"{v:,} patches ({100 * v / total:.0f}%)</div><ol>{head}</ol>{more}</div>")
+    parts.append("</div>")
 
     # ---- people
     rec = labels[-1]
