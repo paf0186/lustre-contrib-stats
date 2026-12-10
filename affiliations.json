@@ -1,0 +1,70 @@
+{
+  "_comment": "How email addresses map to organisations. Edit this file, not the script. Domains match exactly or as a parent domain (a.b.hpe.com matches hpe.com).",
+
+  "domains": {
+    "whamcloud.com": "DDN",
+    "ddn.com": "DDN",
+    "hpe.com": "HPE",
+    "hpe.ccom": "HPE",
+    "cray.com": "HPE",
+    "amazon.com": "AWS",
+    "thelustrecollective.com": "TLC",
+    "nvidia.com": "NVIDIA",
+    "google.com": "Google",
+    "oracle.com": "Oracle",
+    "suse.de": "SUSE",
+    "suse.com": "SUSE",
+    "cea.fr": "CEA",
+    "aeoncomputing.com": "Aeon Computing",
+    "ornl.gov": "ORNL",
+    "llnl.gov": "LLNL",
+    "lanl.gov": "LANL",
+    "intel.com": "Intel",
+    "redhat.com": "Red Hat",
+    "linaro.org": "Linaro",
+    "fujitsu.com": "Fujitsu",
+    "fb.com": "Meta",
+    "meta.com": "Meta",
+    "microsoft.com": "Microsoft",
+    "netapp.com": "NetApp",
+    "megware.com": "MEGWARE",
+    "canonical.com": "Canonical",
+    "atos.net": "Atos/Eviden",
+    "eviden.com": "Atos/Eviden",
+    "tintri.com": "Tintri",
+    "stanford.edu": "Stanford",
+    "cornelisnetworks.com": "Cornelis"
+  },
+
+  "_personal_comment": "Domains that say nothing about an employer. Commits from these are ignored when working out affiliation, unless a person has nothing else in the window (then: Independent / personal email).",
+  "personal_domains": [
+    "gmail.com", "googlemail.com", "proton.me", "protonmail.com", "163.com", "qq.com",
+    "outlook.com", "hotmail.com", "yahoo.com", "icloud.com",
+    "infradead.org", "tancheff.com", "dilger.ca", "brown.name", "codewreck.org",
+    "zeniv.linux.org.uk", "kernel.org"
+  ],
+
+  "_people_comment": "Fixed affiliation for a person, by author name (after .mailmap). Use 'always' for someone whose email never shows the employer, or a list of {from, to, org} ranges (ISO dates, either end optional) to correct a period.",
+  "people": {
+    "James Simmons": {"always": "ORNL"}
+  },
+
+  "_merge_comment": "Author names that are the same person but which .mailmap does not merge.",
+  "merge_names": {
+    "NeilBrown": "Mr NeilBrown",
+    "Neil Brown": "Mr NeilBrown",
+    "Mr. NeilBrown": "Mr NeilBrown",
+    "Alexey Zhuravlev": "Alex Zhuravlev",
+    "Olaf P. Faaland": "Olaf Faaland",
+    "shkim": "Sunghwan Kim"
+  },
+
+  "_exclude_comment": "Path prefixes left out of the lines-changed count: bulk imported or generated files that would swamp it.",
+  "loc_exclude_prefixes": [
+    "lustre/kernel_patches/kernel_configs/",
+    "ldiskfs/kernel_patches/patches/"
+  ],
+
+  "_colors_comment": "Preferred colour-slot order. The report charts the 8 organisations with the largest share at any date, in this order (others after), and groups the rest as Other organisations.",
+  "chart_orgs": ["DDN", "TLC", "HPE", "Aeon Computing", "ORNL", "AWS", "NVIDIA", "Oracle", "SUSE", "CEA"]
+}
