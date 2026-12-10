@@ -258,6 +258,10 @@ td.n,th.n{text-align:right}
 .chg{font-weight:600}
 .tip{position:fixed;pointer-events:none;background:var(--text);color:var(--surface);font-size:12px;padding:6px 8px;border-radius:6px;display:none;z-index:9;max-width:260px}
 .details{color:var(--text-2);font-size:14px}
+h2.part{font-size:24px;margin:56px 0 8px;padding-top:16px;border-top:2px solid var(--rule)}
+h3.sec{font-size:18px;margin:36px 0 6px}
+nav.jump{display:flex;flex-wrap:wrap;gap:8px 18px;margin:24px 0 0;font-size:14px}
+nav.jump a{color:var(--s1)}
 .details li{margin:4px 0;max-width:80ch}
 """
 
@@ -314,15 +318,166 @@ def group_order(cfg):
 
 def pick_chart_orgs(people, labels, cfg, n=8):
     """The n organisations with the largest share at any snapshot, slotted in
-    the preferred order from the config, so colours stay put between runs."""
+    the preferred order from the config, so colours stay put between runs.
+    Shares are taken by patches and by lines, so both views use one set."""
     best = collections.Counter()
-    for l in labels:
-        for o, v in org_shares(people, l).items():
-            if o not in (INDEP, NOTYET):
-                best[o] = max(best[o], v)
+    for key in ("patches", "loc"):
+        total = sum(p[key] for p in people) or 1
+        for l in labels:
+            for o, v in shares(people, l, key).items():
+                if o not in (INDEP, NOTYET):
+                    best[o] = max(best[o], v / total)
     chosen = [o for o, _ in best.most_common(n)]
     pref = cfg.get("chart_orgs", [])
     return sorted(chosen, key=lambda o: (pref.index(o) if o in pref else len(pref), -best[o]))
+
+
+MEASURES = {
+    "patches": dict(anchor="by-patches", title="By patches", unit="patches", one="patch",
+                    what="patches", verb="wrote"),
+    "loc": dict(anchor="by-lines", title="By lines changed", unit="lines", one="line",
+                what="lines changed", verb="changed"),
+}
+
+
+def shares(people, label, key):
+    c = collections.Counter()
+    for p in people:
+        c[p["aff"][label]] += p[key]
+    return c
+
+
+def measure_sections(key, people, labels, snap_dates, cfg, period, top, order, rec):
+    """Organisation pies and table, who-is-where lists and the top-N people
+    pie and table, all weighted by `key` ('patches' or 'loc')."""
+    esc = html.escape
+    m = MEASURES[key]
+    unit = m["unit"]
+    total = sum(p[key] for p in people) or 1
+    parts = [f"<h2 class='part' id='{m['anchor']}'>{m['title']}</h2>"]
+    if key == "loc":
+        parts.append(f"<p class='sub'>Lines changed is lines added plus lines removed, {total:,} in all. "
+                     f"Bulk-imported files (kernel configs and ldiskfs kernel patches) are left out because they "
+                     f"would swamp everything else. Large one-off changes, such as a new test suite or an imported "
+                     f"tool, count heavily here.</p>")
+
+    # organisation pies
+    parts.append(f"<h3 class='sec'>{m['what'].capitalize()} by organisation</h3><p class='sub'>Every patch landed from "
+                 f"{esc(period)}, its {m['what']} counted under the organisation its author was at on that chart's "
+                 f"date. So the three charts differ only because people moved.</p><div class='pies'>")
+    for label in labels:
+        sh = shares(people, label, key)
+        grouped = collections.Counter()
+        members = collections.defaultdict(list)
+        for o, v in sh.items():
+            g = chart_group(o, cfg)
+            grouped[g] += v
+            if g == OTHER and v:
+                members[g].append((v, o))
+        slices, leg = [], []
+        for g in order:
+            v = grouped.get(g, 0)
+            pct = 100 * v / total
+            if pct < 0.5:
+                continue
+            tipt = f"{g}: {v:,} {unit} ({pct:.1f}%)"
+            if g == OTHER:
+                tipt += " - " + ", ".join(f"{o} {n:,}" for n, o in sorted(members[g], reverse=True)[:8])
+            slices.append((color_var(g, cfg), v, tipt))
+            leg.append(f"<li data-tip='{esc(tipt)}'>{swatch(g, cfg)}{esc(g)}<span class='v'>{pct:.0f}%</span></li>")
+        parts.append(f"<div class='card'><h3>{esc(label)}</h3><div class='when'>{esc(snap_dates.get(label, ''))}</div>"
+                     f"{pie_svg(slices, label)}<ul class='leg'>{''.join(leg)}</ul></div>")
+    parts.append("</div>")
+
+    # organisation table
+    allorgs = collections.Counter()
+    per = {l: shares(people, l, key) for l in labels}
+    for l in labels:
+        allorgs.update(per[l])
+    floor = 0.0015 * total
+    small = [o for o in allorgs if max(per[l].get(o, 0) for l in labels) < floor]
+    parts.append("<div class='tablewrap' style='margin-top:20px'><table><thead><tr><th>Organisation</th>" +
+                 "".join(f"<th class='n'>{esc(l)}</th>" for l in labels) + "</tr></thead><tbody>")
+    for o, _ in allorgs.most_common():
+        if o in small:
+            continue
+        cells = "".join(f"<td class='n'>{per[l][o]:,} ({100 * per[l][o] / total:.1f}%)</td>" if per[l].get(o)
+                        else "<td class='n'>-</td>" for l in labels)
+        parts.append(f"<tr><td>{esc(o)}</td>{cells}</tr>")
+    if small:
+        cells = "".join(f"<td class='n'>{sum(per[l].get(o, 0) for o in small):,}</td>" for l in labels)
+        parts.append(f"<tr data-tip='{esc(', '.join(sorted(small)))}'><td>{len(small)} organisations under "
+                     f"0.15% each</td>{cells}</tr>")
+    parts.append("</tbody></table></div>")
+
+    # who is in each organisation now
+    groups = collections.defaultdict(list)
+    for p in people:
+        if p[key]:
+            groups[chart_group(p["aff"][rec], cfg)].append(p)
+    parts.append(f"<h3 class='sec'>Who is in each organisation now</h3><p class='sub'>The people behind the "
+                 f"&ldquo;{esc(rec)}&rdquo; chart above, with their {m['what']}. Organisation is the most common "
+                 f"one among each person's last {RECENT_N} patches.</p><div class='who'>")
+    SHOW = 12
+    for g in order:
+        ps = groups.get(g)
+        if not ps:
+            continue
+        ps.sort(key=lambda p: -p[key])
+        v = sum(p[key] for p in ps)
+
+        def row(p, g=g):
+            extra = f" <span class='o'>({esc(p['aff'][rec])})</span>" if g == OTHER else ""
+            return f"<li><span>{esc(p['name'])}{extra}</span><span class='n'>{p[key]:,}</span></li>"
+        more = ""
+        if len(ps) > SHOW:
+            more = (f"<details><summary>{len(ps) - SHOW} more</summary><ol>"
+                    + "".join(row(p) for p in ps[SHOW:]) + "</ol></details>")
+        parts.append(f"<div class='card'><h3>{swatch(g, cfg)}{esc(g)}</h3>"
+                     f"<div class='tot'>{len(ps)} {'person' if len(ps) == 1 else 'people'}, "
+                     f"{v:,} {unit} ({100 * v / total:.0f}%)</div><ol>{''.join(row(p) for p in ps[:SHOW])}</ol>{more}</div>")
+    parts.append("</div>")
+
+    # top N people
+    ranked = sorted(people, key=lambda p: (-p[key], p["name"]))
+    topn = ranked[:top]
+    rest = sum(p[key] for p in ranked[top:])
+    top_share = 100 * sum(p[key] for p in topn) / total
+    parts.append(f"<h3 class='sec'>Top {top} people by {m['what']}</h3><p class='sub'>Patches landed from "
+                 f"{esc(period)}. The top {top} {m['verb']} {top_share:.0f}% of the {m['what']}. Slices are coloured "
+                 f"by each person's most recent organisation; hover for names. A bold cell marks a change from the "
+                 f"column before.</p><div class='people'><div class='card'>")
+    slices = [(color_var(chart_group(p["aff"][rec], cfg), cfg), p[key],
+               f"#{i} {p['name']}: {p[key]:,} {unit} ({100 * p[key] / total:.1f}%), now {p['aff'][rec]}")
+              for i, p in enumerate(topn, 1)]
+    slices.append(("url(#hatch)", rest, f"Everyone else ({len(ranked) - top} people): {rest:,} {unit} "
+                                        f"({100 * rest / total:.1f}%)"))
+    used = sorted({chart_group(p["aff"][rec], cfg) for p in topn}, key=order.index)
+    leg = "".join(f"<li>{swatch(g, cfg)}{esc(g)}</li>" for g in used)
+    leg += f"<li>{swatch(REST, cfg)}Everyone else ({len(ranked) - top} people)</li>"
+    parts.append(f"{pie_svg(slices, key)}<ul class='leg'>{leg}</ul></div>")
+    if key == "loc":
+        heads = ("<th class='n'>Lines changed</th><th class='n'>Share</th><th class='n'>Added</th>"
+                 "<th class='n'>Removed</th><th class='n'>Patches</th>")
+    else:
+        heads = "<th class='n'>Patches</th><th class='n'>Share</th>"
+    parts.append("<div class='tablewrap'><table><thead><tr><th class='n'>#</th><th>Name</th>" + heads +
+                 "".join(f"<th>{esc(l)}</th>" for l in labels) + "<th>Active</th></tr></thead><tbody>")
+    for i, p in enumerate(topn, 1):
+        cells, prev = [], None
+        for l in labels:
+            a = p["aff"][l]
+            cls = " class='chg'" if prev is not None and a != prev and prev != NOTYET else ""
+            cells.append(f"<td{cls}>{esc(a)}</td>")
+            prev = a
+        nums = f"<td class='n'>{p[key]:,}</td><td class='n'>{100 * p[key] / total:.1f}%</td>"
+        if key == "loc":
+            nums += f"<td class='n'>{p['added']:,}</td><td class='n'>{p['deleted']:,}</td><td class='n'>{p['patches']}</td>"
+        parts.append(f"<tr data-tip='{esc(', '.join(p['emails']))}'><td class='n'>{i}</td>"
+                     f"<td style='display:flex;gap:8px;align-items:center'>{swatch(chart_group(p['aff'][rec], cfg), cfg)}"
+                     f"{esc(p['name'])}</td>{nums}{''.join(cells)}<td>{p['first'][:7]} to {p['last'][:7]}</td></tr>")
+    parts.append("</tbody></table></div></div>")
+    return parts
 
 
 def render_html(people, labels, snap_dates, cfg, meta, top, intro_html) -> str:
@@ -344,137 +499,15 @@ def render_html(people, labels, snap_dates, cfg, meta, top, intro_html) -> str:
     if intro_html:
         parts.append(f"<div class='lede'>{intro_html}</div>")
 
-    # ---- companies
-    parts.append(f"<h2>Patches by organisation</h2><p class='sub'>Every patch landed from {esc(period)}, "
-                 "each counted under the organisation its author was at on that chart's date. So the three charts differ only "
-                 "because people moved.</p><div class='pies'>")
     order = group_order(cfg)
-    for label in labels:
-        sh = org_shares(people, label)
-        grouped = collections.Counter()
-        members = collections.defaultdict(list)
-        for o, v in sh.items():
-            g = chart_group(o, cfg)
-            grouped[g] += v
-            if g == OTHER:
-                members[g].append(f"{o} {v}")
-        slices, leg = [], []
-        for g in order:
-            v = grouped.get(g, 0)
-            if 100 * v / total < 0.5:
-                continue
-            pct = 100 * v / total
-            tipt = f"{g}: {v:,} patches ({pct:.1f}%)"
-            if g == OTHER:
-                tipt += " - " + ", ".join(sorted(members[g], key=lambda s: -int(s.rsplit(' ', 1)[1]))[:8])
-            slices.append((color_var(g, cfg), v, tipt))
-            leg.append(f"<li data-tip='{esc(tipt)}'>{swatch(g, cfg)}{esc(g)}<span class='v'>{pct:.0f}%</span></li>")
-        when = snap_dates.get(label, "")
-        parts.append(f"<div class='card'><h3>{esc(label)}</h3><div class='when'>{esc(when)}</div>"
-                     f"{pie_svg(slices, label)}<ul class='leg'>{''.join(leg)}</ul></div>")
-    parts.append("</div>")
-
-    # org share table
-    allorgs = collections.Counter()
-    for label in labels:
-        allorgs.update(org_shares(people, label))
-    parts.append("<div class='tablewrap' style='margin-top:20px'><table><thead><tr><th>Organisation</th>" +
-                 "".join(f"<th class='n'>{esc(l)}</th>" for l in labels) + "</tr></thead><tbody>")
-    small = [o for o in allorgs if max(org_shares(people, l).get(o, 0) for l in labels) < 10]
-    for o, _ in allorgs.most_common():
-        if o in small:
-            continue
-        cells = []
-        for l in labels:
-            v = org_shares(people, l).get(o, 0)
-            cells.append(f"<td class='n'>{v:,} ({100*v/total:.1f}%)</td>" if v else "<td class='n'>-</td>")
-        parts.append(f"<tr><td>{esc(o)}</td>{''.join(cells)}</tr>")
-    if small:
-        cells = "".join(f"<td class='n'>{sum(org_shares(people, l).get(o, 0) for o in small):,}</td>" for l in labels)
-        parts.append(f"<tr data-tip='{esc(', '.join(sorted(small)))}'><td>{len(small)} organisations with under 10 patches each</td>{cells}</tr>")
-    parts.append("</tbody></table></div>")
-
-    # ---- who is in each organisation, most recent
-    rec_label = labels[-1]
-    groups = collections.defaultdict(list)
-    for p in people:
-        groups[chart_group(p["aff"][rec_label], cfg)].append(p)
-    parts.append(f"<h2>Who is in each organisation now</h2><p class='sub'>The people behind the "
-                 f"&ldquo;{esc(rec_label)}&rdquo; chart, with their patches landed from {esc(period)}. "
-                 f"Organisation is the most common one among each person's last {RECENT_N} patches.</p><div class='who'>")
-    SHOW = 12
-    for g in order:
-        ps = groups.get(g)
-        if not ps:
-            continue
-        ps.sort(key=lambda p: -p["patches"])
-        v = sum(p["patches"] for p in ps)
-        def row(p):
-            extra = f" <span class='o'>({esc(p['aff'][rec_label])})</span>" if g == OTHER else ""
-            return f"<li><span>{esc(p['name'])}{extra}</span><span class='n'>{p['patches']}</span></li>"
-        head = "".join(row(p) for p in ps[:SHOW])
-        more = ""
-        if len(ps) > SHOW:
-            more = (f"<details><summary>{len(ps) - SHOW} more</summary><ol>"
-                    + "".join(row(p) for p in ps[SHOW:]) + "</ol></details>")
-        parts.append(f"<div class='card'><h3>{swatch(g, cfg)}{esc(g)}</h3>"
-                     f"<div class='tot'>{len(ps)} {'person' if len(ps) == 1 else 'people'}, "
-                     f"{v:,} patches ({100 * v / total:.0f}%)</div><ol>{head}</ol>{more}</div>")
-    parts.append("</div>")
-
-    # ---- people
     rec = labels[-1]
-    topn = people[:top]
-    rest = sum(p["patches"] for p in people[top:])
-    top_share = 100 * sum(p["patches"] for p in topn) / total
-    parts.append(f"<h2>Top {top} people by patches</h2><p class='sub'>Patches landed from {esc(period)}. The top {top} wrote {top_share:.0f}% of them. "
-                 f"Slices are coloured by each person's most recent organisation; hover for names. "
-                 f"A bold cell marks a change from the column before.</p><div class='people'><div class='card'>")
-    slices = [(color_var(chart_group(p["aff"][rec], cfg), cfg), p["patches"],
-               f"#{i} {p['name']}: {p['patches']} patches ({100*p['patches']/total:.1f}%), now {p['aff'][rec]}")
-              for i, p in enumerate(topn, 1)]
-    slices.append(("url(#hatch)", rest, f"Everyone else ({len(people) - top} people): {rest:,} patches ({100*rest/total:.1f}%)"))
-    used = []
-    for p in topn:
-        g = chart_group(p["aff"][rec], cfg)
-        if g not in used:
-            used.append(g)
-    used.sort(key=order.index)
-    leg = "".join(f"<li>{swatch(g, cfg)}{esc(g)}</li>" for g in used)
-    leg += f"<li>{swatch(REST, cfg)}Everyone else ({len(people) - top} people)</li>"
-    parts.append(f"{pie_svg(slices, 'people')}<ul class='leg'>{leg}</ul></div>")
-    parts.append("<div class='tablewrap'><table><thead><tr><th class='n'>#</th><th>Name</th><th class='n'>Patches</th>"
-                 "<th class='n'>Share</th>" + "".join(f"<th>{esc(l)}</th>" for l in labels) +
-                 "<th>Active</th></tr></thead><tbody>")
-    for i, p in enumerate(topn, 1):
-        cells, prev = [], None
-        for l in labels:
-            a = p["aff"][l]
-            cls = " class='chg'" if prev is not None and a != prev and prev != NOTYET else ""
-            cells.append(f"<td{cls}>{esc(a)}</td>")
-            prev = a
-        parts.append(f"<tr data-tip='{esc(', '.join(p['emails']))}'><td class='n'>{i}</td><td style='display:flex;gap:8px;align-items:center'>{swatch(chart_group(p['aff'][rec], cfg), cfg)}{esc(p['name'])}</td>"
-                     f"<td class='n'>{p['patches']}</td><td class='n'>{100*p['patches']/total:.1f}%</td>"
-                     f"{''.join(cells)}<td>{p['first'][:7]} to {p['last'][:7]}</td></tr>")
-    parts.append("</tbody></table></div></div>")
-
-    # ---- lines
-    byloc = sorted(people, key=lambda p: -p["loc"])[:top]
-    rank = {p["name"]: i for i, p in enumerate(people, 1)}
-    loc_total = sum(p["loc"] for p in people)
-    parts.append(f"<h2>Top {top} people by lines changed</h2><p class='sub'>Lines added plus lines removed by patches landed from {esc(period)}, "
-                 f"{loc_total:,} in all. Bulk-imported files (kernel configs and ldiskfs kernel patches) are left out "
-                 f"because they swamp everything else.</p><div class='tablewrap'><table><thead><tr><th class='n'>#</th>"
-                 f"<th>Name</th><th class='n'>Lines changed</th><th class='n'>Added</th><th class='n'>Removed</th>"
-                 f"<th class='n'>Patches</th><th class='n'>Rank by patches</th><th>{esc(rec)}</th></tr></thead><tbody>")
-    for i, p in enumerate(byloc, 1):
-        parts.append(f"<tr><td class='n'>{i}</td><td>{esc(p['name'])}</td><td class='n'>{p['loc']:,}</td>"
-                     f"<td class='n'>{p['added']:,}</td><td class='n'>{p['deleted']:,}</td><td class='n'>{p['patches']}</td>"
-                     f"<td class='n'>{rank[p['name']]}</td><td>{esc(p['aff'][rec])}</td></tr>")
-    parts.append("</tbody></table></div>")
+    parts.append("<nav class='jump'><a href='#by-patches'>By patches</a><a href='#by-lines'>By lines changed</a>"
+                 "<a href='#method'>How this was worked out</a></nav>")
+    for key in ("patches", "loc"):
+        parts.extend(measure_sections(key, people, labels, snap_dates, cfg, period, top, order, rec))
 
     # ---- method
-    parts.append(f"""<h2>How this was worked out</h2><ul class='details'>
+    parts.append(f"""<h2 id='method'>How this was worked out</h2><ul class='details'>
 <li>Patches are non-merge commits on <code>{esc(meta['ref'])}</code> whose commit (landing) date is in the period, with author names merged through the tree's <code>.mailmap</code>. Generated by <code>lustre_contrib_stats.py</code> from tree {esc(meta['head'][:10])}.</li>
 <li>Affiliation comes from the email domain each patch was committed with (not the <code>.mailmap</code> address, which rewrites old addresses to current ones), by the date the patch was written. For a date, it is the most common organisation among their commits written from 180 days before to 90 days after it. A patch is often written months before it lands, which is why the window reaches forward.</li>
 <li>"Most recent" is the most common organisation among each person's last {RECENT_N} commits, ignoring any written more than a year before their latest.</li>
